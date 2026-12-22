@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>광속 연타 챌린지</title>
+    <meta name="description" content="10초 동안 몇 번이나 연타할 수 있을까? 뿅망치 연타 게임">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta property="og:title" content="광속 연타 챌린지">
+    <meta property="og:description" content="10초 동안 몇 번이나 연타할 수 있을까?">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/png" href="icon-192.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <link rel="stylesheet" href="tailwind.css">
+    <style>
+        @font-face { font-family: 'Jua'; src: url('jua.woff2') format('woff2'); font-display: swap; }
+        @font-face { font-family: 'Inter'; font-weight: 400; src: url('inter-400.woff2') format('woff2'); font-display: swap; }
+        @font-face { font-family: 'Inter'; font-weight: 600; src: url('inter-600.woff2') format('woff2'); font-display: swap; }
+        @font-face { font-family: 'Inter'; font-weight: 800; src: url('inter-800.woff2') format('woff2'); font-display: swap; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none; /* iOS 길게 누르기 팝업 방지 */
+            overflow-x: hidden;
+            overscroll-behavior-y: contain; /* 모바일 당겨서 새로고침 방지 */
+        }
+        .game-title {
+            font-family: 'Jua', sans-serif;
+        }
+        /* 연타 시 화면 흔들림(타격감) 애니메이션 */
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(-3px, 2px) rotate(-1deg); }
+            50% { transform: translate(3px, -2px) rotate(1deg); }
+            75% { transform: translate(-2px, -2px) rotate(-0.5deg); }
+        }
+        .shake-effect {
+            animation: shake 0.12s ease-in-out;
+        }
+        /* 클릭 파동(리플) 애니메이션 */
+        @keyframes rippleExpand {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0.8; }
+            100% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; }
+        }
+        .click-ripple {
+            animation: rippleExpand 0.45s ease-out forwards;
+            pointer-events: none;
+        }
+        /* 클릭 파티클 효과 */
+        @keyframes floatUp {
+            0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -180%) scale(1.4); opacity: 0; }
+        }
+        .score-float {
+            animation: floatUp 0.5s ease-out forwards;
+            pointer-events: none;
+        }
+        /* 뿅망치 타격 애니메이션 */
+        @keyframes hammerBonk {
+            0% { transform: translate(-20%, -50%) rotate(45deg) scale(1.2); opacity: 1; }
+            40% { transform: translate(-50%, -50%) rotate(-25deg) scale(1.1); opacity: 1; }
+            100% { transform: translate(-50%, -60%) rotate(-15deg) scale(0.8); opacity: 0; }
+        }
+        .hammer-hit {
+            animation: hammerBonk 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            pointer-events: none;
+        }
+        /* 중앙 연타 버튼 입체 스타일 */
+        .mash-btn {
+            transition: transform 0.04s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.04s ease;
+            box-shadow: 0 12px 0 #0284c7, 0 20px 25px rgba(0, 0, 0, 0.5);
+            touch-action: none; /* 모바일 터치 시 화면 확대 및 패닝 완벽 방지 */
+            -webkit-tap-highlight-color: transparent; /* 안드로이드 터치 하이라이트 제거 */
+        }
+        .mash-btn:active, .mash-btn.pressed {
+            transform: translateY(10px) scale(0.96);
+            box-shadow: 0 2px 0 #0284c7, 0 5px 10px rgba(0, 0, 0, 0.4);
+        }
+        /* 피버 모드 버튼 스타일 */
+        .mash-btn.fever {
+            background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+            box-shadow: 0 12px 0 #b91c1c, 0 0 35px rgba(239, 68, 68, 0.7);
+        }
+        .mash-btn.fever:active, .mash-btn.fever.pressed {
+            box-shadow: 0 2px 0 #b91c1c, 0 0 20px rgba(239, 68, 68, 0.8);
+        }
+        /* 버튼 옆을 눌러도 화면이 확대되거나 밀리지 않게 */
+        #gameBoard { touch-action: none; }
+        button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+        .btn-3d:disabled { transform: none; }
+        @keyframes countPop {
+            0% { transform: scale(1.7); opacity: 0; }
+            35% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(0.9); opacity: 0.85; }
+        }
+        .count-pop { animation: countPop 0.6s ease-out; }
+
+        /* ===== 폰 / 작은 태블릿 ===== */
+        @media (max-width: 767px), (max-height: 560px) {
+            html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+            body {
+                min-height: 0;
+                padding: max(0.6rem, env(safe-area-inset-top)) max(0.6rem, env(safe-area-inset-right)) max(0.6rem, env(safe-area-inset-bottom)) max(0.6rem, env(safe-area-inset-left));
+            }
+            /* 흐림 효과는 저사양 폰에서 연타를 버벅이게 해서 끔 */
+            #mainContainer { height: 100%; max-width: 34rem; padding: 0.9rem; backdrop-filter: none; -webkit-backdrop-filter: none; }
+            #startOverlay, #endOverlay { backdrop-filter: none; -webkit-backdrop-filter: none; }
+            #gameBoard { flex: 1; min-height: 0; height: auto; container-type: size; }
+            /* 화면이 허락하는 만큼 큰 연타 버튼 */
+            #mashButton { width: min(78cqw, 80cqh, 21rem); height: min(78cqw, 80cqh, 21rem); }
+            #controls { margin-top: 0.8rem; }
+            #startBtn { width: auto; flex: 1; min-height: 3.5rem; white-space: nowrap; padding-left: 0.5rem; padding-right: 0.5rem; font-size: 1.05rem; }
+            #soundToggleBtn { min-width: 3.5rem; }
+        }
+        @media (max-height: 700px) and (orientation: portrait) {
+            #gameHeader { margin-bottom: 0.5rem; }
+            #gameHeader p { display: none; }
+            #dashboard { margin-bottom: 0.6rem; gap: 0.5rem; }
+            #dashboard > div { padding: 0.4rem; }
+        }
+        /* 폰 가로 화면: 왼쪽은 점수, 오른쪽은 연타 버튼 */
+        @media (max-height: 560px) and (orientation: landscape) {
+            #mainContainer {
+                max-width: 60rem; display: grid; column-gap: 0.9rem; padding: 0.7rem;
+                grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: auto auto auto auto 1fr;
+            }
+            #gameHeader, #dashboard, #gaugeText, #gaugeBar, #controls { grid-column: 1; }
+            #gameBoard { grid-column: 2; grid-row: 1 / 6; height: 100%; }
+            #gameHeader { margin-bottom: 0.5rem; }
+            #gameHeader h1 { font-size: 1.35rem; }
+            #gameHeader p { display: none; }
+            #dashboard { gap: 0.4rem; margin-bottom: 0.6rem; }
+            #dashboard > div { padding: 0.35rem; }
+            #controls { align-self: end; margin-top: 0; }
+            #endOverlay { padding: 0.75rem; }
+        }
+
+        /* 하단 컨트롤 버튼 입체 효과 */
+        .btn-3d {
+            transition: all 0.1s ease;
+            box-shadow: 0 6px 0 #1d4ed8, 0 10px 15px rgba(0,0,0,0.3);
+        }
+        .btn-3d:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #1d4ed8, 0 4px 6px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4 text-white">
+
+    <!-- 메인 게임 컨테이너 -->
+    <div id="mainContainer" class="w-full max-w-lg bg-slate-900/85 backdrop-blur-md border border-slate-700/50 rounded-3xl p-6 shadow-2xl flex flex-col items-center">
+        
+        <!-- 헤더 영역 -->
+        <div id="gameHeader" class="text-center mb-4">
+            <h1 class="game-title text-3xl sm:text-4xl text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-blue-400 to-indigo-400 tracking-wide">
+                <span class="text-white">🔥</span> 광속 연타 챌린지
+            </h1>
+            <p class="text-slate-400 text-xs sm:text-sm mt-1">10초 동안 화면의 버튼을 최대한 빠르게 연타하세요! <span class="hidden md:inline">(스페이스바 가능)</span></p>
+        </div>
+
+        <!-- 점수 및 타이머 대시보드 -->
+        <div id="dashboard" class="grid grid-cols-3 gap-3 w-full mb-4">
+            <div class="bg-slate-800/90 rounded-2xl p-3 text-center border border-slate-700">
+                <div class="text-xs text-slate-400 font-semibold">연타 횟수</div>
+                <div id="scoreDisplay" class="text-2xl sm:text-3xl font-extrabold text-cyan-400 mt-1">0</div>
+            </div>
+            <div class="bg-slate-800/90 rounded-2xl p-3 text-center border border-slate-700">
+                <div class="text-xs text-slate-400 font-semibold">남은 시간</div>
+                <div id="timeDisplay" class="text-2xl sm:text-3xl font-extrabold text-amber-400 mt-1">10.0</div>
+            </div>
+            <div class="bg-slate-800/90 rounded-2xl p-3 text-center border border-slate-700">
+                <div class="text-xs text-slate-400 font-semibold">최고 기록</div>
+                <div id="highScoreDisplay" class="text-2xl sm:text-3xl font-extrabold text-emerald-400 mt-1">0</div>
+            </div>
+        </div>
+
+        <!-- 실시간 초당 클릭 수(CPS) 및 피버 게이지 -->
+        <div id="gaugeText" class="w-full flex justify-between items-center text-xs font-bold mb-1.5 px-1">
+            <span id="feverLabel" class="text-slate-400">연타 게이지</span>
+            <span class="text-cyan-300">현재 속도: <span id="cpsDisplay" class="text-base text-white">0.0</span> 회/초</span>
+        </div>
+        <div id="gaugeBar" class="w-full bg-slate-800 h-3 rounded-full mb-4 overflow-hidden border border-slate-700">
+            <div id="speedBar" class="bg-gradient-to-r from-cyan-400 via-blue-500 to-rose-500 h-full w-0 transition-all duration-100"></div>
+        </div>
+
+        <!-- 게임 플레이 보드 (중앙 연타 영역) -->
+        <div id="gameBoard" class="relative w-full h-72 sm:h-80 bg-slate-950/90 rounded-2xl border-2 border-slate-700/80 overflow-hidden flex items-center justify-center shadow-inner">
+            
+            <!-- 시작 전 대기 화면 오버레이 -->
+            <div id="startOverlay" class="absolute inset-0 bg-slate-900/85 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-20">
+                <div class="text-5xl mb-3 animate-bounce">👆</div>
+                <h2 id="startTitle" class="game-title text-2xl text-white mb-2">손가락 풀리셨나요?</h2>
+                <p class="text-slate-300 text-sm">시작 버튼을 누르고 중앙의 거대한 버튼을 미친 듯이 연타하세요!</p>
+            </div>
+
+            <!-- 중앙 거대 연타 버튼 -->
+            <button id="mashButton" type="button" class="mash-btn relative z-10 w-44 h-44 sm:w-48 sm:h-48 rounded-full bg-gradient-to-br from-cyan-400 to-blue-600 border-4 border-cyan-200 flex flex-col items-center justify-center cursor-pointer focus:outline-none">
+                <span id="mashIcon" class="text-5xl sm:text-6xl mb-1 pointer-events-none">🔨</span>
+                <span id="mashText" class="game-title text-xl sm:text-2xl text-white tracking-wider pointer-events-none">뿅망치 연타!</span>
+            </button>
+
+            <!-- 3, 2, 1 카운트다운 -->
+            <div id="countOverlay" class="hidden absolute inset-0 flex items-center justify-center z-20 pointer-events-none bg-slate-900/50">
+                <span id="countText" class="game-title text-8xl text-white"></span>
+            </div>
+
+            <!-- 게임 종료 결과 오버레이 -->
+            <div id="endOverlay" class="hidden absolute inset-0 bg-slate-900/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-20">
+                <div class="text-5xl mb-2">🏆</div>
+                <h2 class="game-title text-3xl text-amber-400 mb-1">기록 측정 완료!</h2>
+                <p class="text-slate-400 text-xs mb-3">10초 동안 총 연타 횟수</p>
+                <div class="flex items-baseline gap-2 mb-2">
+                    <span id="finalScore" class="text-5xl font-black text-white">0</span>
+                    <span class="text-lg font-bold text-cyan-400">회</span>
+                </div>
+                <div id="avgCpsResult" class="text-sm text-slate-300 font-semibold mb-3">
+                    평균 속도: 초당 0.0회
+                </div>
+                <div id="newRecordBadge" class="hidden bg-emerald-500/20 text-emerald-300 border border-emerald-500/50 text-xs font-bold px-3 py-1 rounded-full">
+                    🎉 최고 기록 경신!
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 컨트롤 버튼 영역 -->
+        <div id="controls" class="w-full mt-5 flex justify-center gap-3">
+            <button id="startBtn" class="btn-3d w-full sm:w-2/3 py-3.5 px-6 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-2xl text-lg tracking-wide cursor-pointer">
+                연타 시작하기
+            </button>
+            <button id="soundToggleBtn" class="py-3.5 px-4 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold rounded-2xl transition cursor-pointer" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">
+                🔊
+            </button>
+        </div>
+
+    </div>
+
+    <script>
+        // 게임 상태 변수 초기화
+        const GAME_DURATION = 10.0;
+        let score = 0;
+        // 시크릿 모드 등 저장이 막힌 브라우저에서도 게임은 되게 함
+        const store = {
+            get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+            set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+        };
+        let highScore = Number(store.get('speedMashHighScore')) || 0;
+        let startAt = 0; // 실제 시계 기준 시작 시각
+        let isCounting = false;
+        let countTimer = null;
+        let timeLeft = GAME_DURATION;
+        let isPlaying = false;
+        let timerInterval = null;
+        let cpsInterval = null;
+        let clickTimestamps = []; // 실시간 CPS 계산용 타임스탬프 배열
+        let soundEnabled = store.get('speedMashSound') !== 'off';
+
+        // DOM 요소 참조
+        const mainContainer = document.getElementById('mainContainer');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const timeDisplay = document.getElementById('timeDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const cpsDisplay = document.getElementById('cpsDisplay');
+        const speedBar = document.getElementById('speedBar');
+        const feverLabel = document.getElementById('feverLabel');
+        const gameBoard = document.getElementById('gameBoard');
+        const mashButton = document.getElementById('mashButton');
+        const mashIcon = document.getElementById('mashIcon');
+        const mashText = document.getElementById('mashText');
+        const startOverlay = document.getElementById('startOverlay');
+        const endOverlay = document.getElementById('endOverlay');
+        const finalScore = document.getElementById('finalScore');
+        const avgCpsResult = document.getElementById('avgCpsResult');
+        const newRecordBadge = document.getElementById('newRecordBadge');
+        const startBtn = document.getElementById('startBtn');
+        const soundToggleBtn = document.getElementById('soundToggleBtn');
+
+        const countOverlay = document.getElementById('countOverlay');
+        const startTitle = document.getElementById('startTitle');
+        const countText = document.getElementById('countText');
+        soundToggleBtn.textContent = soundEnabled ? '🔊' : '🔇';
+
+        // 초기 최고 점수 표시
+        highScoreDisplay.textContent = highScore;
+
+        // 효과음 (브라우저 기본 Web Audio 사용, 별도 라이브러리 없음)
+        let audioCtx = null;
+        function initAudio() {
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state !== 'running') audioCtx.resume().catch(() => {});
+            } catch (e) {}
+        }
+        function playNote(type, from, to, at, length, volume) {
+            if (!soundEnabled || !audioCtx) return;
+            try {
+                const t = audioCtx.currentTime + at;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(from, t);
+                if (to !== from) osc.frequency.exponentialRampToValueAtTime(to, t + 0.07);
+                gain.gain.setValueAtTime(volume, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + length);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(t);
+                osc.stop(t + length);
+            } catch (e) {}
+        }
+
+        // 경쾌한 뿅망치 효과음: 음정을 위로 튕겨 "뿅!" (속도에 따라 음정 살짝 상승)
+        function playMashSound(cps) {
+            const baseFreq = 260 + Math.min(cps * 18, 220);
+            playNote('sine', baseFreq, baseFreq * 2.1, 0, 0.16, 0.3);
+        }
+
+        function playEndSound() {
+            playNote('triangle', 523.25, 523.25, 0, 0.25, 0.25);
+            playNote('triangle', 659.25, 659.25, 0.12, 0.25, 0.25);
+            playNote('triangle', 783.99, 783.99, 0.24, 0.5, 0.25);
+        }
+
+        // 사운드 토글
+        soundToggleBtn.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            soundToggleBtn.textContent = soundEnabled ? '🔊' : '🔇';
+            store.set('speedMashSound', soundEnabled ? 'on' : 'off');
+        });
+
+        // 게임 시작 함수
+        function startGame() {
+            if (isPlaying || isCounting) return;
+            initAudio();
+
+            // 상태 초기화
+            score = 0;
+            timeLeft = GAME_DURATION;
+            clickTimestamps = [];
+
+            // UI 초기화
+            scoreDisplay.textContent = score;
+            timeDisplay.textContent = timeLeft.toFixed(1);
+            timeDisplay.classList.remove('text-rose-500');
+            timeDisplay.classList.add('text-amber-400');
+            cpsDisplay.textContent = '0.0';
+            speedBar.style.width = '0%';
+            updateFeverState(0);
+
+            startOverlay.classList.add('hidden');
+            endOverlay.classList.add('hidden');
+            newRecordBadge.classList.add('hidden');
+
+            startBtn.textContent = '준비...';
+            startBtn.disabled = true;
+            startBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+            // 손가락을 버튼으로 옮길 시간을 주는 3, 2, 1 카운트다운
+            isCounting = true;
+            countOverlay.classList.remove('hidden');
+            let n = 3;
+            const tick = () => {
+                if (n === 0) {
+                    countOverlay.classList.add('hidden');
+                    isCounting = false;
+                    beginRound();
+                    return;
+                }
+                countText.textContent = n;
+                countText.classList.remove('count-pop');
+                void countText.offsetWidth;
+                countText.classList.add('count-pop');
+                playNote('triangle', 440, 440, 0, 0.15, 0.2);
+                n--;
+                countTimer = setTimeout(tick, 600);
+            };
+            tick();
+        }
+
+        // 카운트다운이 끝나고 실제 10초 시작
+        function beginRound() {
+            isPlaying = true;
+            startAt = performance.now();
+            startBtn.textContent = '연타 진행 중!';
+            playNote('triangle', 880, 880, 0, 0.25, 0.25);
+
+            // 화면 표시만 자주 갱신하고, 남은 시간은 실제 시계로 계산
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timeLeft = GAME_DURATION - (performance.now() - startAt) / 1000;
+                if (timeLeft <= 3.0) {
+                    timeDisplay.classList.remove('text-amber-400');
+                    timeDisplay.classList.add('text-rose-500');
+                }
+                if (timeLeft <= 0) {
+                    timeLeft = 0;
+                    endGame();
+                }
+                timeDisplay.textContent = timeLeft.toFixed(1);
+            }, 50);
+
+            // 실시간 CPS(초당 연타수) 계산 루프
+            clearInterval(cpsInterval);
+            cpsInterval = setInterval(() => {
+                if (!isPlaying) return;
+                const now = Date.now();
+                // 최근 1초 동안의 클릭만 유지
+                clickTimestamps = clickTimestamps.filter(t => now - t <= 1000);
+                const currentCps = clickTimestamps.length;
+                cpsDisplay.textContent = currentCps.toFixed(1);
+                
+                // 게이지 바 업데이트 (초당 12회 이상 시 100%)
+                const percent = Math.min((currentCps / 12) * 100, 100);
+                speedBar.style.width = `${percent}%`;
+                updateFeverState(currentCps);
+            }, 100);
+        }
+
+        // 속도에 따른 피버 모드 시각 효과 전환
+        function updateFeverState(cps) {
+            if (cps >= 8) {
+                mashButton.classList.add('fever');
+                mashIcon.textContent = '🔥';
+                mashText.textContent = '초광속!!';
+                feverLabel.textContent = '🔥 FEVER 모드 발동! 🔥';
+                feverLabel.className = 'text-amber-400 animate-pulse';
+            } else {
+                mashButton.classList.remove('fever');
+                mashIcon.textContent = '🔨';
+                mashText.textContent = '뿅망치 연타!';
+                feverLabel.textContent = '연타 게이지';
+                feverLabel.className = 'text-slate-400';
+            }
+        }
+
+        // 연타 입력 처리 핵심 함수
+        function registerMash(clientX, clientY) {
+            if (!isPlaying || performance.now() - startAt >= GAME_DURATION * 1000) return;
+
+            const now = Date.now();
+            score++;
+            clickTimestamps.push(now);
+            scoreDisplay.textContent = score;
+
+            // 현재 초당 연타 속도 계산
+            const recentClicks = clickTimestamps.filter(t => now - t <= 1000).length;
+            playMashSound(recentClicks);
+
+            if (soundEnabled && navigator.vibrate) navigator.vibrate(12);
+
+            // 버튼 눌림 시각 효과
+            mashButton.classList.add('pressed');
+            setTimeout(() => mashButton.classList.remove('pressed'), 50);
+
+            // 고속 연타 시 컨테이너 미세 흔들림(타격감)
+            if (recentClicks >= 6) {
+                mainContainer.classList.remove('shake-effect');
+                void mainContainer.offsetWidth; // 리플로우 강제 실행
+                mainContainer.classList.add('shake-effect');
+            }
+
+            // 좌표 계산 (터치/마우스 위치 또는 버튼 중앙)
+            const boardRect = gameBoard.getBoundingClientRect();
+            let posX = boardRect.width / 2;
+            let posY = boardRect.height / 2;
+
+            if (clientX && clientY) {
+                posX = clientX - boardRect.left;
+                posY = clientY - boardRect.top;
+            } else {
+                // 키보드 입력 시 버튼 주변 랜덤 위치
+                posX += (Math.random() - 0.5) * 80;
+                posY += (Math.random() - 0.5) * 80;
+            }
+
+            createVisualEffects(posX, posY, recentClicks >= 8);
+        }
+
+        // 파동 및 +1 텍스트 파티클 생성
+        function createVisualEffects(x, y, isFever) {
+            // 클릭 파동(리플)
+            const ripple = document.createElement('div');
+            ripple.className = `click-ripple absolute rounded-full border-2 z-0 ${
+                isFever ? 'border-amber-400' : 'border-cyan-400'
+            }`;
+            ripple.style.width = '80px';
+            ripple.style.height = '80px';
+            ripple.style.left = `${x}px`;
+            ripple.style.top = `${y}px`;
+            gameBoard.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 450);
+
+            // +1 플로팅 텍스트
+            const floater = document.createElement('div');
+            floater.className = `score-float absolute font-black text-xl z-20 ${
+                isFever ? 'text-amber-300' : 'text-cyan-200'
+            }`;
+            // 텍스트가 겹치지 않도록 좌우 살짝 분산
+            const offsetX = (Math.random() - 0.5) * 40;
+            floater.style.left = `${x + offsetX}px`;
+            floater.style.top = `${y - 20}px`;
+            floater.textContent = isFever ? '뿅!! 🔥' : '뿅!';
+            gameBoard.appendChild(floater);
+            setTimeout(() => floater.remove(), 500);
+
+            // 뿅망치 타격 아이콘 이펙트 생성
+            const hammer = document.createElement('div');
+            hammer.className = 'hammer-hit absolute text-4xl sm:text-5xl z-30';
+            hammer.style.left = `${x + 15}px`;
+            hammer.style.top = `${y - 15}px`;
+            hammer.textContent = '🔨';
+            gameBoard.appendChild(hammer);
+            setTimeout(() => hammer.remove(), 250);
+        }
+
+        // 마우스 및 터치 멀티탭 지원 (pointerdown 사용으로 딜레이 제거)
+        mashButton.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            registerMash(e.clientX, e.clientY);
+        });
+
+        // 모바일 우클릭(길게 누르기) 방지
+        mashButton.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+        });
+
+        // 키보드 스페이스바 연타 지원 (꾹 누르기 방지)
+        let spacePressed = false;
+        let restartLocked = false;
+        window.addEventListener('keydown', (e) => {
+            if (e.code !== 'Space') return;
+            // 연타하던 스페이스바가 시작 버튼을 다시 누르지 않게 함
+            if (isPlaying || isCounting || restartLocked) e.preventDefault();
+            if (isPlaying && !spacePressed) registerMash();
+            spacePressed = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space') {
+                if (isPlaying || isCounting || restartLocked) e.preventDefault();
+                spacePressed = false;
+            }
+        });
+
+        // 게임 종료 함수
+        function endGame() {
+            isPlaying = false;
+            clearInterval(timerInterval);
+            clearInterval(cpsInterval);
+            playEndSound();
+            updateFeverState(0);
+
+            // 최고 기록 갱신 확인
+            if (score > highScore) {
+                highScore = score;
+                store.set('speedMashHighScore', highScore);
+                highScoreDisplay.textContent = highScore;
+                newRecordBadge.classList.remove('hidden');
+            }
+
+            const avgCps = (score / GAME_DURATION).toFixed(1);
+            finalScore.textContent = score;
+            avgCpsResult.textContent = `평균 연타 속도: 초당 ${avgCps}회`;
+            endOverlay.classList.remove('hidden');
+
+            if (navigator.vibrate && soundEnabled) navigator.vibrate([60, 50, 120]);
+            // 연타하던 손가락이 바로 '다시 하기'를 누르지 않도록 1초 뒤에 켬
+            restartLocked = true;
+            setTimeout(() => { restartLocked = false; enableStart('다시 연타하기'); }, 1000);
+        }
+
+        function enableStart(label) {
+            startBtn.textContent = label;
+            startBtn.disabled = false;
+            startBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        }
+
+        // 도중에 전화가 오거나 다른 앱으로 가면 그 판은 기록하지 않고 취소
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden || (!isPlaying && !isCounting)) return;
+            clearTimeout(countTimer);
+            clearInterval(timerInterval);
+            clearInterval(cpsInterval);
+            isPlaying = false;
+            isCounting = false;
+            countOverlay.classList.add('hidden');
+            updateFeverState(0);
+            speedBar.style.width = '0%';
+            cpsDisplay.textContent = '0.0';
+            scoreDisplay.textContent = '0';
+            timeDisplay.textContent = GAME_DURATION.toFixed(1);
+            startTitle.textContent = '게임이 중단됐어요';
+            startOverlay.classList.remove('hidden');
+            enableStart('다시 연타하기');
+        });
+
+        // 시작 버튼 클릭 리스너
+        startBtn.addEventListener('click', startGame);
+
+        if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+    </script>
+</body>
+</html>
